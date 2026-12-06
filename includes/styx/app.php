@@ -16,7 +16,7 @@
 
 declare(strict_types=1);
 
-const STYXAP_VERSION = '1.1.0';
+const STYXAP_VERSION = '1.2.0';
 
 function styx_run_dir(): string
 {
@@ -31,7 +31,8 @@ function styx_pages(): array
         'dashboard' => ['Dashboard', 'fa-gauge-high', 'Access point', null],
         'hotspot'   => ['Hotspot', 'fa-tower-broadcast', 'Access point', null],
         'dhcp'      => ['DHCP Server', 'fa-right-left', 'Access point', null],
-        'dns'       => ['DNS', 'fa-signs-post', 'Access point', 'was Ad Blocking'],
+        'dns'       => ['DNS', 'fa-signs-post', 'Access point', null],
+        'adblock'   => ['Ad Blocking', 'fa-ban', 'Access point', null],
         'network'   => ['Networking', 'fa-network-wired', 'Network', null],
         'uplink'    => ['Uplink', 'fa-ethernet', 'Network', 'was WiFi client'],
         'wireguard' => ['WireGuard', 'fa-diagram-project', 'Network', 'the mesh'],
@@ -48,7 +49,7 @@ function styx_pages(): array
 function styx_route(string $path): string
 {
     $legacy = [
-        'hostapd_conf' => 'hotspot', 'dhcpd_conf' => 'dhcp', 'adblock_conf' => 'dns',
+        'hostapd_conf' => 'hotspot', 'dhcpd_conf' => 'dhcp', 'adblock_conf' => 'adblock',
         'network_conf' => 'network', 'wpa_conf' => 'uplink', 'wg_conf' => 'wireguard',
         'openvpn_conf' => 'vpn', 'provider_conf' => 'egress', 'data_use' => 'usage',
         'system_info' => 'system', 'restapi_conf' => 'restapi', 'login' => 'dashboard',
@@ -110,14 +111,17 @@ function styx_fact(?array $status, string $path, $default = null)
 }
 
 /**
- * Queue a request for the feed. Only the two actions it knows; the feed decides whether
- * the values are allowed. Returns [ok, message].
+ * Queue a request for the feed. Only the actions it knows; the feed decides whether the
+ * values are allowed. Returns [ok, message].
  */
 function styx_queue(array $request): array
 {
     $action = $request['action'] ?? '';
-    if (!in_array($action, ['restart-radio', 'radio-settings'], true)) {
+    if (!in_array($action, ['restart-radio', 'radio-settings', 'ad-blocking'], true)) {
         return [false, 'not an action the portal can ask for'];
+    }
+    if ($action === 'ad-blocking' && !is_bool($request['enabled'] ?? null)) {
+        return [false, 'ad blocking is only turned on or off'];
     }
     $settings = [];
     foreach (['channel', 'country_code', 'max_num_sta', 'ignore_broadcast_ssid'] as $key) {
@@ -126,10 +130,12 @@ function styx_queue(array $request): array
         }
     }
     $id = bin2hex(random_bytes(6));
-    $body = json_encode([
-        'action' => $action, 'id' => $id, 'user' => styx_user(), 'at' => time(),
-        'settings' => $action === 'radio-settings' ? $settings : new stdClass(),
-    ]);
+    $body = ['action' => $action, 'id' => $id, 'user' => styx_user(), 'at' => time(),
+             'settings' => $action === 'radio-settings' ? $settings : new stdClass()];
+    if ($action === 'ad-blocking') {
+        $body['enabled'] = $request['enabled'];
+    }
+    $body = json_encode($body);
     $spool = styx_run_dir() . '/requests';
     $temporary = $spool . '/.' . $id;
     if (@file_put_contents($temporary, $body) === false || !@rename($temporary, $spool . '/' . time() . '-' . $id . '.json')) {

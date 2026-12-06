@@ -14,7 +14,8 @@ here shows the Styx service that stands where RaspAP's did:
 | Dashboard | the radio, the Pi's vitals, live Wi-Fi traffic, and the packet route out |
 | Hotspot | the radio (channel, width, power, devices), and the few settings it may change |
 | DHCP Server | the radio's slice of the fleet client band, its leases and fleet reservations |
-| DNS *(was Ad Blocking)* | who answers a device here, and a lookup through the fleet's resolvers |
+| DNS | who answers a device here, and a lookup through the fleet's resolvers |
+| Ad Blocking | one switch: a blocklist for the devices on this Wi-Fi only, fetched daily by the feed |
 | Networking | every interface on the Pi, with live rates |
 | Uplink *(was WiFi client)* | how the Pi itself is connected |
 | WireGuard | the Styx mesh: every Pi, its endpoint, its last handshake |
@@ -29,8 +30,8 @@ here shows the Styx service that stands where RaspAP's did:
 StyxAP runs as `www-data` and runs nothing privileged. Everything it shows is measured by
 Styx's **AP feed** (`styxctl/ap_feed.py` in the Styx repository), which runs as root in the
 AP pod and writes `/run/styx-ap/status.json` every three seconds. A change - restarting the
-radio, or its channel, country, client limit or hidden network name - is a request the
-portal drops in `/run/styx-ap/requests/`; the feed applies only what its allowlist permits,
+radio, its channel, country, client limit or hidden network name, or turning ad blocking on
+or off - is a request the portal drops in `/run/styx-ap/requests/`; the feed applies only what its allowlist permits,
 and undoes a channel that does not bring the radio back within a minute.
 
 The packet route is not measured by the feed but asked of Styx: every 15 seconds the feed

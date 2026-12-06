@@ -1,6 +1,6 @@
 <?php
 /**
- * Ask the feed to change the radio. Same-origin only: the custom header cannot be sent
+ * Ask the feed to change the radio, or turn ad blocking on or off. Same-origin only: the custom header cannot be sent
  * cross-site without a preflight this endpoint never answers, and the origin, when sent,
  * must be this host.
  */
@@ -17,7 +17,10 @@ if (!is_array($request)) {
     styx_answer(['ok' => false, 'message' => 'That was not a request.'], 400);
 }
 [$ok, $detail] = styx_queue($request);
+$asked = [
+    'restart-radio' => 'Asked the radio to restart.',
+    'ad-blocking'   => 'Asked to turn ad blocking ' . (($request['enabled'] ?? false) === true ? 'on' : 'off') . '; watch "What was asked".',
+];
 styx_answer($ok
-    ? ['ok' => true, 'id' => $detail, 'message' => ($request['action'] ?? '') === 'restart-radio'
-        ? 'Asked the radio to restart.' : 'Asked for the change; watch "What was asked".']
+    ? ['ok' => true, 'id' => $detail, 'message' => $asked[$request['action']] ?? 'Asked for the change; watch "What was asked".']
     : ['ok' => false, 'message' => $detail], $ok ? 200 : 503);

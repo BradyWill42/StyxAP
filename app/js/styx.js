@@ -307,14 +307,42 @@
     $('[name="ignore_broadcast_ssid"]', el).value = s.ignore_broadcast_ssid === '1' ? '1' : '0';
   };
 
+  var ASKED = { 'restart-radio': 'Restart', 'radio-settings': 'Radio settings', 'ad-blocking': 'Ad blocking' };
   R.requests = function (el) {
     var pending = get('requests.pending'), recent = get('requests.recent') || [];
     var out = '';
     if (pending) out += '<div class="notice warn"><i class="fa-solid fa-spinner fa-spin"></i><div>Applying ' + esc(Object.keys(pending.changes || {}).join(', ')) + ' for ' + esc(pending.user || 'someone') + ' — the radio has until ' + esc(fmt.clock(pending.deadline)) + ' to come back, or it is put back as it was.</div></div>';
     out += recent.slice(0, 5).map(function (r) {
-      return '<div class="notice ' + (r.ok ? 'ok' : 'bad') + '" style="margin-top:8px"><i class="fa-solid ' + (r.ok ? 'fa-circle-check' : 'fa-circle-xmark') + '"></i><div><b>' + esc(r.action === 'restart-radio' ? 'Restart' : 'Radio settings') + '</b> · ' + esc(r.message) + '<br><small class="mono">' + esc((r.user || '') + ' · ' + fmt.clock(r.at)) + '</small></div></div>';
+      return '<div class="notice ' + (r.ok ? 'ok' : 'bad') + '" style="margin-top:8px"><i class="fa-solid ' + (r.ok ? 'fa-circle-check' : 'fa-circle-xmark') + '"></i><div><b>' + esc(ASKED[r.action] || r.action) + '</b> · ' + esc(r.message) + '<br><small class="mono">' + esc((r.user || '') + ' · ' + fmt.clock(r.at)) + '</small></div></div>';
     }).join('');
     el.innerHTML = out || '<p class="note">Nothing asked of the radio lately.</p>';
+  };
+
+  // Asked but not yet taken up by the feed: the switch holds where it was put until the
+  // feed is fetching, has done it, or has answered.
+  var adblockWant = null, adblockAt = 0;
+  R.adblock = function (el) {
+    var a = get('ad_blocking');
+    if (!a) { el.innerHTML = empty('fa-ban', 'This access point does not report ad blocking yet.'); return; }
+    if (adblockWant !== null && (a.busy || a.enabled === adblockWant || Date.now() - adblockAt > 20000 ||
+        (get('requests.recent') || []).some(function (r) { return r.action === 'ad-blocking' && r.at >= adblockAt / 1000 - 2; }))) {
+      adblockWant = null;
+    }
+    var on = adblockWant !== null ? adblockWant : a.enabled;
+    var now = Date.now() / 1000;
+    var state = a.busy ? pill(a.enabled ? 'On · fetching a fresh list' : 'Fetching the list', 'warn', true)
+      : adblockWant !== null ? pill('Asking…', 'warn', true)
+      : a.enabled ? pill('On', 'ok', true) : pill('Off', '', true);
+    el.innerHTML = '<button class="switch" type="button" role="switch" data-action="adblock" aria-checked="' + on + '"' +
+      (a.busy || adblockWant !== null ? ' disabled' : '') + '><span class="track"></span>Block ads and trackers for devices on this Wi-Fi</button>' +
+      kv([
+        ['State', state, true],
+        a.enabled ? ['Names blocked', num(a.domains) ? a.domains.toLocaleString() : '—'] : null,
+        ['Blocklist', a.source_url ? '<a href="' + esc(a.source_url) + '" target="_blank" rel="noopener">' + esc(a.source) + '</a>' : esc(a.source), true],
+        a.enabled ? ['List fetched', num(a.updated) ? fmt.ago(now - a.updated) : 'not yet'] : null,
+        a.changed_at ? ['Turned ' + (a.enabled ? 'on' : 'off'), (a.changed_by || 'someone') + ' · ' + fmt.ago(now - a.changed_at)] : null
+      ]) +
+      (a.error ? '<div class="notice bad" style="margin-top:12px"><i class="fa-solid fa-circle-xmark"></i><div>The last fetch failed: ' + esc(a.error) + '</div></div>' : '');
   };
 
   R.settings = function (el) {
@@ -587,6 +615,12 @@
       $('#side').classList.toggle('open');
     } else if (action === 'restart-radio') {
       if (window.confirm('Restart the radio? Everyone on the Wi-Fi drops for a few seconds.')) ask({ action: 'restart-radio' });
+    } else if (action === 'adblock') {
+      var a = get('ad_blocking') || {};
+      adblockWant = !a.enabled;
+      adblockAt = Date.now();
+      render();
+      ask({ action: 'ad-blocking', enabled: adblockWant });
     } else if (action === 'reveal') {
       var secret = $(button.getAttribute('data-target'));
       var shown = secret.getAttribute('data-shown') === '1';

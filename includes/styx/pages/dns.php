@@ -1,4 +1,4 @@
-<?php /** DNS, in Ad Blocking's place: who answers a device on this Wi-Fi. */ ?>
+<?php /** DNS: who answers a device on this Wi-Fi. */ ?>
 <div data-render="errors"></div>
 <div class="grid cols-2">
   <section class="card"><h2>Who answers</h2><div data-render="dns"></div></section>

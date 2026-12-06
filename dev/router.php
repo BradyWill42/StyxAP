@@ -17,6 +17,9 @@ if (getenv('STYXAP_RUN') === false) {
             $value['generated'] = time();
             $value['history']['t'] = array_map(fn ($t) => $t + $shift, $value['history']['t']);
             $value['route']['checked_at'] += $shift;
+            foreach (['updated', 'changed_at'] as $key) {
+                $value['ad_blocking'][$key] += $shift;
+            }
         }
         file_put_contents($run . '/' . $name, json_encode($value));
     }
