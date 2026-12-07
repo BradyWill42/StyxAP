@@ -412,7 +412,7 @@
   R['adblock-exempt'] = function (el) {
     var a = get('ad_blocking');
     if (!a) { el.innerHTML = empty('fa-ban', 'This access point does not report ad blocking yet.'); return; }
-    var saved = {};
+    var saved = {}, st = a.steering || {};
     (a.exempt || []).forEach(function (d) { saved[d.mac] = d; });
     if (exemptDraft && exemptAt && (sameDevices(exemptDraft, saved) || answeredSince('ad-blocking-exempt', exemptAt) || Date.now() - exemptAt > 20000)) {
       exemptDraft = null;
@@ -440,7 +440,8 @@
     }).join('') + '</div>' : empty('fa-mobile-screen-button', 'No device has joined this Wi-Fi lately.')) +
       '<div class="row" style="margin-top:12px"><button class="button" type="button" data-action="adblock-exempt"' +
       (exemptDraft && !exemptAt ? '' : ' disabled') + '><i class="fa-solid fa-floppy-disk"></i>' + (exemptAt ? 'Saving…' : 'Save') + '</button></div>' +
-      '<p class="note">A ticked device looks names up through the fleet\'s resolvers as if ad blocking were off, while the rest stay covered. Up to 32. ' +
+      (a.enabled && st.exempt_error ? '<div class="notice bad" style="margin-top:12px"><i class="fa-solid fa-circle-xmark"></i><div>' + esc(st.exempt_error) + '</div></div>' : '') +
+      '<p class="note">A ticked device is answered as if ad blocking were off, from the same fleet resolvers, while the rest stay covered. Up to 32. ' +
       'Phones pick a private address for each Wi-Fi; it stays the same here unless the phone is set to change it.</p>');
   };
 

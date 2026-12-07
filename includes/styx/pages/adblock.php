@@ -4,7 +4,7 @@
   <section class="card">
     <h2>Ad blocking</h2>
     <div data-render="adblock"></div>
-    <p class="note">Only devices on this access point's Wi-Fi are affected: the radio's DNS answers a listed name, and every name under it, as if it did not exist. While it is on, every DNS question a device here asks is answered by this radio, whichever resolver the device meant to ask, and DNS over TLS is refused so the device falls back to plain DNS. The rest of the fleet, and this Pi itself, look names up as before.</p>
+    <p class="note">Only devices on this access point's Wi-Fi are affected: the radio's DNS answers a listed name, and every name under it, as if it did not exist. While it is on, the radio answers every DNS question a device here asks, even one sent to the fleet's backup resolvers, and refuses DNS over TLS so the device falls back to plain DNS. The rest of the fleet, and this Pi itself, look names up as before.</p>
   </section>
   <section class="card"><h2>What was asked</h2><div data-render="requests"></div></section>
 </div>
