@@ -307,7 +307,8 @@
     $('[name="ignore_broadcast_ssid"]', el).value = s.ignore_broadcast_ssid === '1' ? '1' : '0';
   };
 
-  var ASKED = { 'restart-radio': 'Restart', 'radio-settings': 'Radio settings', 'ad-blocking': 'Ad blocking' };
+  var ASKED = { 'restart-radio': 'Restart', 'radio-settings': 'Radio settings', 'ad-blocking': 'Ad blocking',
+    'ad-blocking-allow': 'Never block', 'ad-blocking-exempt': 'Devices that skip ad blocking' };
   R.requests = function (el) {
     var pending = get('requests.pending'), recent = get('requests.recent') || [];
     var out = '';
@@ -318,31 +319,129 @@
     el.innerHTML = out || '<p class="note">Nothing asked of the radio lately.</p>';
   };
 
-  // Asked but not yet taken up by the feed: the switch holds where it was put until the
-  // feed is fetching, has done it, or has answered.
-  var adblockWant = null, adblockAt = 0;
+  // Asked but not yet taken up by the feed: the switch, the list and the ticked devices hold
+  // where they were put until the feed is fetching, has done it, or has answered.
+  var adblockWant = null, adblockAt = 0, listWant = null, listAskedAt = 0;
+  var LISTS = {
+    light: 'Ads and the worst trackers only: the least likely to break a site or app.',
+    normal: 'Ads, trackers and metrics. Rarely breaks anything.',
+    pro: 'More trackers and ad networks: more likely to break a site, which Never block can put right.'
+  };
+  function answeredSince(action, at) {
+    return !!at && (get('requests.recent') || []).some(function (r) { return r.action === action && r.at >= at / 1000 - 2; });
+  }
+  // Redrawn only when it changed, and with the focus put back where it was (a ticked box).
+  function draw(el, html) {
+    if (el._drawn === html) return;
+    var focused = document.activeElement && el.contains(document.activeElement) ? document.activeElement : null;
+    var key = focused && (focused.getAttribute('value') || focused.getAttribute('data-action'));
+    el.innerHTML = html;
+    el._drawn = html;
+    if (!key) return;
+    var again = $$('[value], [data-action]', el).filter(function (x) { return (x.getAttribute('value') || x.getAttribute('data-action')) === key; })[0];
+    if (again) again.focus();
+  }
   R.adblock = function (el) {
     var a = get('ad_blocking');
     if (!a) { el.innerHTML = empty('fa-ban', 'This access point does not report ad blocking yet.'); return; }
-    if (adblockWant !== null && (a.busy || a.enabled === adblockWant || Date.now() - adblockAt > 20000 ||
-        (get('requests.recent') || []).some(function (r) { return r.action === 'ad-blocking' && r.at >= adblockAt / 1000 - 2; }))) {
+    if (document.activeElement && document.activeElement.tagName === 'SELECT' && el.contains(document.activeElement)) return;
+    if (adblockWant !== null && (a.busy || (a.enabled === adblockWant && (!adblockWant || !listWant || a.list === listWant)) ||
+        Date.now() - adblockAt > 20000 || answeredSince('ad-blocking', adblockAt))) {
       adblockWant = null;
     }
+    if (listWant && (a.list === listWant && !a.busy || answeredSince('ad-blocking', listAskedAt) && !a.busy)) { listWant = null; listAskedAt = 0; }
     var on = adblockWant !== null ? adblockWant : a.enabled;
-    var now = Date.now() / 1000;
+    var list = listWant || a.list || 'normal';
+    var lists = a.lists || [{ key: 'light', name: 'HaGeZi Light' }, { key: 'normal', name: 'HaGeZi Normal' }, { key: 'pro', name: 'HaGeZi Pro' }];
+    var now = Date.now() / 1000, st = a.steering || {};
     var state = a.busy ? pill(a.enabled ? 'On · fetching a fresh list' : 'Fetching the list', 'warn', true)
       : adblockWant !== null ? pill('Asking…', 'warn', true)
       : a.enabled ? pill('On', 'ok', true) : pill('Off', '', true);
-    el.innerHTML = '<button class="switch" type="button" role="switch" data-action="adblock" aria-checked="' + on + '"' +
+    var picker = '<select class="inline" data-adblock-list aria-label="Blocklist"' + (a.busy || adblockWant !== null ? ' disabled' : '') + '>' +
+      lists.map(function (l) { return '<option value="' + esc(l.key) + '"' + (l.key === list ? ' selected' : '') + '>' + esc(l.name) + '</option>'; }).join('') +
+      '</select>' + (a.source_url && list === a.list ? ' <a href="' + esc(a.source_url) + '" target="_blank" rel="noopener" aria-label="The list itself"><i class="fa-solid fa-arrow-up-right-from-square"></i></a>' : '') +
+      '<br><small class="note">' + esc(LISTS[list] || '') + '</small>';
+    var steering = st.on ? pill('Answered here', 'ok', true) + '<br><small class="note">' +
+        esc((st.redirected || 0).toLocaleString() + ' asked of another resolver and brought here · ' +
+            (st.refused || 0).toLocaleString() + ' DNS over TLS refused · ' + (st.exempt || 0).toLocaleString() + ' from devices that skip it' +
+            (num(st.since) ? ', since ' + fmt.ago(now - st.since) : '')) + '</small>'
+      : pill(st.error ? 'Not steered' : 'Checking', st.error ? 'bad' : 'warn', true);
+    draw(el, '<button class="switch" type="button" role="switch" data-action="adblock" aria-checked="' + on + '"' +
       (a.busy || adblockWant !== null ? ' disabled' : '') + '><span class="track"></span>Block ads and trackers for devices on this Wi-Fi</button>' +
       kv([
         ['State', state, true],
+        ['Blocklist', picker, true],
         a.enabled ? ['Names blocked', num(a.domains) ? a.domains.toLocaleString() : '—'] : null,
-        ['Blocklist', a.source_url ? '<a href="' + esc(a.source_url) + '" target="_blank" rel="noopener">' + esc(a.source) + '</a>' : esc(a.source), true],
         a.enabled ? ['List fetched', num(a.updated) ? fmt.ago(now - a.updated) : 'not yet'] : null,
+        a.enabled ? ['Every DNS question', steering, true] : null,
         a.changed_at ? ['Turned ' + (a.enabled ? 'on' : 'off'), (a.changed_by || 'someone') + ' · ' + fmt.ago(now - a.changed_at)] : null
       ]) +
-      (a.error ? '<div class="notice bad" style="margin-top:12px"><i class="fa-solid fa-circle-xmark"></i><div>The last fetch failed: ' + esc(a.error) + '</div></div>' : '');
+      (a.error ? '<div class="notice bad" style="margin-top:12px"><i class="fa-solid fa-circle-xmark"></i><div>The last fetch failed: ' + esc(a.error) + '</div></div>' : '') +
+      (a.enabled && st.error ? '<div class="notice bad" style="margin-top:12px"><i class="fa-solid fa-circle-xmark"></i><div>' + esc(st.error) +
+        '. The list still answers devices that ask this radio, but one that asks another resolver gets past it.</div></div>' : ''));
+  };
+
+  // The owner's never-block names: drawn once and then left to the person typing, unless
+  // they have not touched it and the list changed underneath.
+  var allowDrawn = null;
+  R['adblock-allow'] = function (el) {
+    var a = get('ad_blocking');
+    if (!a) { el.innerHTML = empty('fa-ban', 'This access point does not report ad blocking yet.'); return; }
+    var saved = (a.allow || []).join('\n'), box = $('textarea', el);
+    if (!box) {
+      var builtin = a.allow_builtin || [];
+      el.innerHTML = '<form data-form="adblock-allow"><label class="field">Your names, one a line: each, and every name under it, always resolves' +
+        '<textarea name="names" rows="6" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="example.com"></textarea></label>' +
+        '<div class="row" style="margin-top:12px"><button class="button" type="submit"><i class="fa-solid fa-floppy-disk"></i>Save</button></div>' +
+        '<p class="note">Up to 100. For a site or app that breaks while ad blocking is on: a name here wins over the blocklist outright, ad hosts under it included.</p></form>' +
+        '<details class="builtin"><summary>Always resolved by this AP (' + builtin.length + ')</summary><p class="mono">' + esc(builtin.join(' · ')) + '</p>' +
+        '<p class="note">What streaming apps, TVs and phones stop working without. A narrower name the blocklist lists under one of these, such as an ad host, stays blocked.</p></details>';
+      box = $('textarea', el);
+      box.value = saved;
+      allowDrawn = saved;
+    } else if (box.value === allowDrawn && saved !== allowDrawn && document.activeElement !== box) {
+      box.value = saved;
+      allowDrawn = saved;
+    }
+  };
+
+  // Devices that skip ad blocking: the ones on the Wi-Fi now, the ones with a lease, and the
+  // ones already ticked. A tick is kept here until it is saved or the save is answered.
+  var exemptDraft = null, exemptAt = 0;
+  function sameDevices(x, y) { return Object.keys(x).sort().join() === Object.keys(y).sort().join(); }
+  R['adblock-exempt'] = function (el) {
+    var a = get('ad_blocking');
+    if (!a) { el.innerHTML = empty('fa-ban', 'This access point does not report ad blocking yet.'); return; }
+    var saved = {};
+    (a.exempt || []).forEach(function (d) { saved[d.mac] = d; });
+    if (exemptDraft && exemptAt && (sameDevices(exemptDraft, saved) || answeredSince('ad-blocking-exempt', exemptAt) || Date.now() - exemptAt > 20000)) {
+      exemptDraft = null;
+      exemptAt = 0;
+    }
+    if (exemptDraft && !exemptAt && sameDevices(exemptDraft, saved)) exemptDraft = null;
+    var chosen = exemptDraft || saved, devices = {};
+    function add(mac, name, ip, here) {
+      if (!mac) return;
+      var d = devices[mac] || (devices[mac] = { mac: mac, name: '', ip: '', here: false });
+      d.name = d.name || name || '';
+      d.ip = d.ip || ip || '';
+      d.here = d.here || !!here;
+    }
+    stations().forEach(function (s) { add(s.mac, s.name, s.ip, true); });
+    (get('leases') || []).forEach(function (l) { add(l.mac, l.hostname, l.ip); });
+    (a.exempt || []).forEach(function (d) { add(d.mac, d.name); });
+    var rows = Object.keys(devices).map(function (mac) { return devices[mac]; }).sort(function (x, y) {
+      return (y.here - x.here) || (x.name || '~' + x.mac).localeCompare(y.name || '~' + y.mac);
+    });
+    draw(el, (rows.length ? '<div class="picks">' + rows.map(function (d) {
+      return '<label class="pick"><input type="checkbox" data-exempt value="' + esc(d.mac) + '" data-name="' + esc(d.name) + '"' +
+        (chosen[d.mac] ? ' checked' : '') + (exemptAt ? ' disabled' : '') + '><span class="what"><b>' + esc(d.name || 'unnamed device') + '</b><small class="mono">' +
+        esc(d.mac + (d.ip ? ' · ' + d.ip : '')) + '</small></span>' + (d.here ? pill('on the Wi-Fi', 'ok') : '') + '</label>';
+    }).join('') + '</div>' : empty('fa-mobile-screen-button', 'No device has joined this Wi-Fi lately.')) +
+      '<div class="row" style="margin-top:12px"><button class="button" type="button" data-action="adblock-exempt"' +
+      (exemptDraft && !exemptAt ? '' : ' disabled') + '><i class="fa-solid fa-floppy-disk"></i>' + (exemptAt ? 'Saving…' : 'Save') + '</button></div>' +
+      '<p class="note">A ticked device looks names up through the fleet\'s resolvers as if ad blocking were off, while the rest stay covered. Up to 32. ' +
+      'Phones pick a private address for each Wi-Fi; it stays the same here unless the phone is set to change it.</p>');
   };
 
   R.settings = function (el) {
@@ -598,7 +697,8 @@
     }).then(function (r) { return r.json(); }).then(function (answer) {
       toast(answer.ok ? 'ok' : 'bad', answer.message);
       setTimeout(refresh, 1500);
-    }).catch(function () { toast('bad', 'The portal could not be reached.'); });
+      return answer;
+    }).catch(function () { toast('bad', 'The portal could not be reached.'); return null; });
   }
 
   document.addEventListener('click', function (event) {
@@ -619,14 +719,49 @@
       var a = get('ad_blocking') || {};
       adblockWant = !a.enabled;
       adblockAt = Date.now();
+      if (listWant) listAskedAt = adblockAt;
       render();
-      ask({ action: 'ad-blocking', enabled: adblockWant });
+      ask({ action: 'ad-blocking', enabled: adblockWant, list: adblockWant && listWant ? listWant : undefined });
+    } else if (action === 'adblock-exempt') {
+      if (!exemptDraft) return;
+      var devices = Object.keys(exemptDraft).map(function (mac) { return exemptDraft[mac]; });
+      exemptAt = Date.now();
+      render();
+      ask({ action: 'ad-blocking-exempt', devices: devices }).then(function (answer) {
+        if (!answer || !answer.ok) { exemptAt = 0; render(); }    // kept ticked, to save again
+      });
     } else if (action === 'reveal') {
       var secret = $(button.getAttribute('data-target'));
       var shown = secret.getAttribute('data-shown') === '1';
       secret.textContent = shown ? '••••••••••' : secret.getAttribute('data-value');
       secret.setAttribute('data-shown', shown ? '0' : '1');
       button.innerHTML = '<i class="fa-solid ' + (shown ? 'fa-eye' : 'fa-eye-slash') + '"></i>';
+    }
+  });
+
+  document.addEventListener('change', function (event) {
+    var field = event.target;
+    if (field.matches('[data-exempt]')) {
+      exemptDraft = {};
+      $$('[data-exempt]').forEach(function (box) {
+        if (box.checked) exemptDraft[box.value] = { mac: box.value, name: box.getAttribute('data-name') || '' };
+      });
+      if (Object.keys(exemptDraft).length > 32) {
+        field.checked = false;
+        delete exemptDraft[field.value];
+        toast('bad', 'Up to 32 devices can skip ad blocking.');
+      }
+      render();
+    } else if (field.matches('[data-adblock-list]')) {
+      var a = get('ad_blocking') || {};
+      listWant = field.value === a.list ? null : field.value;
+      field.blur();
+      if (listWant && a.enabled) {
+        adblockWant = true;
+        adblockAt = listAskedAt = Date.now();
+        ask({ action: 'ad-blocking', enabled: true, list: listWant });
+      }
+      render();
     }
   });
 
@@ -639,6 +774,15 @@
       if (window.confirm('Apply these radio settings? The Wi-Fi drops while the radio restarts, and the change is undone if it does not come back within a minute.')) {
         ask({ action: 'radio-settings', settings: settings });
       }
+    } else if (form.getAttribute('data-form') === 'adblock-allow') {
+      event.preventDefault();
+      var seen = {}, box = $('[name="names"]', form);
+      var names = box.value.split(/[\s,]+/).map(function (n) {
+        return n.trim().toLowerCase().replace(/^[a-z]+:\/\//, '').replace(/[\/?#:].*$/, '').replace(/^\*\./, '').replace(/\.$/, '');
+      }).filter(function (n) { if (!n || seen[n]) return false; seen[n] = true; return true; }).sort();
+      if (names.length > 100) { toast('bad', 'Up to 100 names can be kept from being blocked.'); return; }
+      box.value = names.join('\n');
+      ask({ action: 'ad-blocking-allow', names: names });
     } else if (form.getAttribute('data-form') === 'lookup') {
       event.preventDefault();
       var out = $('[data-lookup-result]'), name = $('[name="name"]', form).value.trim();

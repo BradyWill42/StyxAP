@@ -253,10 +253,22 @@ td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
 .switch:disabled { opacity: .6; cursor: progress; }
 .switch:focus-visible .track { outline: 2px solid var(--accent); outline-offset: 2px; }
 .field { display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--muted); }
-.field select, .field input {
+.field select, .field input, .field textarea, select.inline {
   font: inherit; color: var(--ink); background: var(--raised); border: 1px solid var(--line);
   border-radius: 9px; padding: 8px 11px; min-width: 140px;
 }
+.field textarea { font-family: var(--mono); font-size: 13px; resize: vertical; width: 100%; box-sizing: border-box; }
+select.inline { padding: 5px 9px; }
+.picks { display: flex; flex-direction: column; gap: 2px; max-height: 380px; overflow: auto; }
+.pick { display: flex; align-items: center; gap: 11px; padding: 8px 6px; border-radius: 9px; cursor: pointer; }
+.pick:hover { background: var(--raised); }
+.pick input { width: 17px; height: 17px; accent-color: var(--accent); flex: none; }
+.pick .what { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.pick .what small { color: var(--muted); font-size: 12px; }
+details.builtin { margin-top: 16px; }
+details.builtin summary { cursor: pointer; font-weight: 650; font-size: 14px; }
+details.builtin p.mono { font-size: 12px; line-height: 1.7; color: var(--muted); word-break: break-word; }
+.limits { margin: 0; padding-left: 20px; display: grid; gap: 9px; font-size: 14px; line-height: 1.5; }
 .form-row { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
 .notice { border-radius: 11px; padding: 12px 15px; font-size: 13.5px; border: 1px solid var(--line); background: var(--raised); display: flex; gap: 10px; align-items: flex-start; }
 .notice.warn { background: var(--warn-soft); border-color: color-mix(in srgb, var(--warn) 30%, transparent); color: var(--ink); }

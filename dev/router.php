@@ -20,6 +20,7 @@ if (getenv('STYXAP_RUN') === false) {
             foreach (['updated', 'changed_at'] as $key) {
                 $value['ad_blocking'][$key] += $shift;
             }
+            $value['ad_blocking']['steering']['since'] += $shift;
         }
         file_put_contents($run . '/' . $name, json_encode($value));
     }
